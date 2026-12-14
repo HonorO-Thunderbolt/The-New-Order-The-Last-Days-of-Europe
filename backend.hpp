@@ -1,7 +1,9 @@
 #ifndef BACKEND_HPP
 #define BACKEND_HPP
 #include <random>
+#include <vector>
 #include <string>
+#include <algorithm>
 using namespace std;
 
 class GeneradorPuntaje{
@@ -54,17 +56,26 @@ private:
     int nivel;
     string resultadoTexto;
     string idMapaResultado;
+    int cambioTension;
 public:
     OpcionDecision() {
         texto = "";
         nivel = 0;
         resultadoTexto = "";
         idMapaResultado = "";
+        cambioTension = 0;
     }
-    OpcionDecision(string textoOp, int nivelOp, string textoRes, string mapaRes = "") {
+    OpcionDecision(
+        string textoOp,
+        int nivelOp, 
+        string textoRes, 
+        string mapaRes = "", 
+        int deltaTension = 0
+    ) {
         texto = textoOp;
         resultadoTexto = textoRes;
         idMapaResultado = mapaRes;
+        cambioTension = deltaTension;
         if (nivelOp >= 0) {
             nivel = nivelOp;
         } else {
@@ -83,6 +94,9 @@ public:
     string getIdMapaResultado() const {
         return idMapaResultado;
     }
+    int getCambioTension() const {
+        return cambioTension;
+    }
     void setTexto(string nuevoTexto) {
         texto = nuevoTexto;
     }
@@ -96,6 +110,9 @@ public:
     }
     void setIdMapaResultado(string nuevoMapaRes) {
         idMapaResultado = nuevoMapaRes;
+    }
+    void setCambioTension(int nuevoCambio) {
+        cambioTension = nuevoCambio;
     }
 };
 class EventoTurno {
@@ -138,11 +155,16 @@ public:
         descripcion = descEvento;
         cantidadOpciones = 0;
     }
-    bool agregarOpcion(string textoOp, int nivelOp, string textoRes, string mapaRes = "") {
+    bool agregarOpcion(
+        string textoOp, 
+        int nivelOp, string textoRes, 
+        string mapaRes = "", 
+        int deltaTension = 0
+    ) {
         if (cantidadOpciones >= 4) {
             return false;
         }
-        opciones[cantidadOpciones] = OpcionDecision(textoOp, nivelOp, textoRes, mapaRes);
+        opciones[cantidadOpciones] = OpcionDecision(textoOp, nivelOp, textoRes, mapaRes, deltaTension);
         cantidadOpciones = cantidadOpciones + 1;
         return true;
     }
@@ -241,6 +263,180 @@ public:
             return 2;
         }
         return -1;
+    }
+};
+class PuntosTension {
+private:
+    int tension;
+    int limiteGuerra;
+public:
+PuntosTension(int limite = 30) {
+        tension = 0;
+        limiteGuerra = 30;
+        if (limite > 0) {
+            limiteGuerra = limite;
+        }
+    }
+    void reiniciar() {
+        tension = 0;
+    }
+    int agregarTension(int delta) {
+        tension = tension + delta;
+        if (tension < 0) {
+            tension = 0;
+        }
+        return tension;
+    }
+    int getTension() const {
+        return tension;
+    }
+    int getLimiteGuerra() const {
+        return limiteGuerra;
+    }
+    int getIndicador5a1() const {
+        if (tension >= limiteGuerra) return 1;
+        int tramo = limiteGuerra / 5;
+        if (tramo < 1) tramo = 1;
+        int escalonesSubidos = tension / tramo;
+        int indicador = 5 - escalonesSubidos;
+        if (indicador < 1) indicador = 1;
+        if (indicador > 5) indicador = 5;
+        return indicador;
+    }
+    bool esGuerraTermonuclear() const {
+        return tension >= limiteGuerra;
+    }
+};
+class Musica{
+private:
+    std::vector<std::string> listaPistas;
+    int indiceActual;
+    int volumen;
+    bool silenciado;
+    bool pausada = false;
+public:
+    Musica(int volumenInicial = 70) {
+        indiceActual = -1;
+        silenciado = false;
+        setVolumen(volumenInicial);
+    }
+    void agregarPista(const std::string& ruta) {
+        if (ruta.empty()) return;
+        listaPistas.push_back(ruta);
+        if (indiceActual == -1) {
+            indiceActual = 0;
+        }
+    }
+    bool eliminarPista(size_t indice) {
+        if (indice >= listaPistas.size()) return false;
+        listaPistas.erase(listaPistas.begin() + static_cast<long>(indice));
+        if (listaPistas.empty()) {
+            indiceActual = -1;
+        } else if (indiceActual >= static_cast<int>(listaPistas.size())) {
+            indiceActual = static_cast<int>(listaPistas.size()) - 1;
+        }
+        return true;
+    }
+    bool moverPista(size_t origen, size_t destino) {
+        if (origen >= listaPistas.size() or destino >= listaPistas.size() or origen == destino) {
+            return false;
+        }
+        std::string pista = listaPistas[origen];
+        listaPistas.erase(listaPistas.begin() + static_cast<long>(origen));
+        listaPistas.insert(listaPistas.begin() + static_cast<long>(destino), pista);
+
+        if (indiceActual == static_cast<int>(origen)) {
+            indiceActual = static_cast<int>(destino);
+        } else if (origen < static_cast<size_t>(indiceActual) and destino >= static_cast<size_t>(indiceActual)) {
+            indiceActual--;
+        } else if (origen > static_cast<size_t>(indiceActual) and destino <= static_cast<size_t>(indiceActual)) {
+            indiceActual++;
+        }
+        return true;
+    }
+    bool intercambiarPistas(size_t i, size_t j) {
+        if (i >= listaPistas.size() or j >= listaPistas.size() or i == j) {
+            return false;
+        }
+        std::swap(listaPistas[i], listaPistas[j]);
+        if (indiceActual == static_cast<int>(i)) {
+            indiceActual = static_cast<int>(j);
+        } else if (indiceActual == static_cast<int>(j)) {
+            indiceActual = static_cast<int>(i);
+        }
+        return true;
+    }
+    bool seleccionarPista(size_t indice) {
+        if (indice >= listaPistas.size()) return false;
+        indiceActual = static_cast<int>(indice);
+        return true;
+    }
+    std::string siguientePista() {
+        if (listaPistas.empty()) return "";
+        indiceActual = (indiceActual + 1) % static_cast<int>(listaPistas.size());
+        return listaPistas[indiceActual];
+    }
+    std::string anteriorPista() {
+        if (listaPistas.empty()) return "";
+        int tam = static_cast<int>(listaPistas.size());
+        indiceActual = (indiceActual - 1 + tam) % tam;
+        return listaPistas[indiceActual];
+    }
+    std::string getPistaActual() const {
+        if (indiceActual < 0 or indiceActual >= static_cast<int>(listaPistas.size())) {
+            return "";
+        }
+        return listaPistas[indiceActual];
+    }
+    int getIndiceActual() const {
+        return indiceActual;
+    }
+    size_t getCantidadPistas() const {
+        return listaPistas.size();
+    }
+    const std::vector<std::string>& getListaPistas() const {
+        return listaPistas;
+    }
+    void setVolumen(int nuevoVolumen) {
+        if (nuevoVolumen < 0) volumen = 0;
+        else if (nuevoVolumen > 100) volumen = 100;
+        else volumen = nuevoVolumen;
+    }
+    void subirVolumen(int delta = 10) {
+        setVolumen(volumen + delta);
+    }
+    void bajarVolumen(int delta = 10) {
+        setVolumen(volumen - delta);
+    }
+    int getVolumen() const {
+        return volumen;
+    }
+    int getVolumenEfectivo() const {
+        if (silenciado) {
+            return 0;
+        }
+        return volumen;
+    }
+    void setSilenciado(bool estado) {
+        silenciado = estado;
+    }
+    bool estaSilenciado() const {
+        return silenciado;
+    }
+    void pausar() {
+        pausada = true;
+    }
+
+    void reanudar() {
+        pausada = false;
+    }
+
+    void alternarPausa() {
+        pausada = !pausada;
+    }
+
+    bool estaPausada() const {
+        return pausada;
     }
 };
 #endif
